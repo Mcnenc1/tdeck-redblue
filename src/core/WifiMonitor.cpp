@@ -16,6 +16,7 @@ static bool      s_hop = true;
 // rolling deauth timestamps for a ~3s rate
 static uint32_t  s_dRing[64];
 static volatile uint8_t s_dHead = 0;
+static volatile uint32_t s_deauthByCh[14] = {0};   // per-channel cumulative
 
 static void addr_cpy(uint8_t* d, const uint8_t* s) { for (int i=0;i<6;i++) d[i]=s[i]; }
 static bool addr_eq(const uint8_t* a, const uint8_t* b){ for(int i=0;i<6;i++) if(a[i]!=b[i]) return false; return true; }
@@ -56,6 +57,7 @@ static void snifferCb(void* buf, wifi_promiscuous_pkt_type_t type) {
         upsertAP(bssid, ssid, rssi);
     } else if (subtype == 12 || subtype == 10) {  // deauth / disassoc
         s_deauth++;
+        if (s_channel <= 13) s_deauthByCh[s_channel]++;
         addr_cpy(s_lastDeauthSrc, src);
         s_dRing[s_dHead] = millis();
         s_dHead = (s_dHead + 1) & 63;
@@ -65,6 +67,7 @@ static void snifferCb(void* buf, wifi_promiscuous_pkt_type_t type) {
 void begin() {
     if (s_running) return;
     s_apCount = 0; s_frames = 0; s_deauth = 0; s_dHead = 0; s_hop = true;
+    for (int i = 0; i < 14; ++i) s_deauthByCh[i] = 0;
     WiFi.mode(WIFI_STA);
     WiFi.disconnect();
     esp_wifi_set_promiscuous(true);
@@ -106,6 +109,7 @@ void tick() {
 int        apCount() { return s_apCount; }
 const AP&  ap(int i) { return s_aps[i]; }
 uint32_t   deauthTotal() { return s_deauth; }
+uint32_t   deauthOnChannel(uint8_t ch) { return (ch <= 13) ? s_deauthByCh[ch] : 0; }
 const uint8_t* lastDeauthSrc() { return s_lastDeauthSrc; }
 uint8_t    currentChannel() { return s_channel; }
 uint32_t   frameTotal() { return s_frames; }

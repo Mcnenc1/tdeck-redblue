@@ -1,83 +1,64 @@
-# T-Deck Red/Blue
+# T-Deck Sentinel
 
-A dual-radio handheld security multitool for the **LilyGo T-Deck / T-Deck Plus** —
-a fast, themeable launcher that unifies a **MeshCore LoRa mesh UI** with a suite of
-**reconnaissance and defensive (blue-team) RF tools**, driven by the T-Deck's
-touchscreen, trackball, and QWERTY keyboard.
+A handheld **blue-team wireless IDS and RF-defense** tool for the **LilyGo T-Deck**.
+It listens for attacks on the air around you, flags them, and helps you **hunt down
+the source** — all on a pocketable device with a fast, themeable UI.
 
-> Built because the existing all-in-one firmwares treat the T-Deck as a
-> second-class port — clunky full-screen redraws, generic D-pad input, a
-> monolithic design. This is purpose-built for the T-Deck: a double-buffered
-> off-screen sprite (LovyanGFX) for flicker-free navigation, a swipe carousel,
-> QWERTY hotkeys, and an app framework that keeps the mesh stack and the tool
-> suite cleanly separated by radio.
+> This is the defensive counterpart to offensive kits (Bruce / Marauder / etc.):
+> run the attack on one device, and Sentinel detects it, logs it, and direction-finds
+> the attacker. It is detection + defense only — it sends no attacks.
 
-## Architecture: two radios, no collisions
+## Apps
 
-| Radio | Owner | Used for |
-|---|---|---|
-| **SX1262 (sub-GHz LoRa)** | Mesh app | Mesh messaging, node/repeater discovery, alert bus |
-| **ESP32-S3 (2.4 GHz Wi-Fi / BLE)** | Tool apps | Scanning, monitoring, detection, direction finding |
+**Detection (WIDS)**
+- **WiFi Sniff** — promiscuous channel-hopping scan: live AP list (SSID / channel / RSSI), frame counters
+- **Deauth Watch** — deauth/disassoc flood detection with a **per-channel readout** (no pre-tuning: the attacked channel lights up), lock-to-channel live rate, source MAC
+- **Rogue AP** — baseline-aware evil-twin detection (known SSID from an unknown BSSID)
+- **BLE Stalk** — persistent-follower / BLE-spam detection with allowlisting
 
-A launcher arbitrates ownership: one app active at a time, each declaring the
-radios it needs. (Note: ESP32-S3 is **2.4 GHz only** — 5 GHz/6 GHz coverage is
-planned via an external sensor node that reports back over the mesh.)
+**RF defense**
+- **Jam Watch** — sub-GHz noise-floor monitor (SX1262): rolling graph + baseline, alarms on jamming / RF interference
+
+**Hunt the attacker**
+- **Fox Hunt** — RSSI direction finding (peak-hold + optional QMC5883L compass) to walk toward a transmitter
+
+**System**
+- **Mesh WIDS** — detection dashboard: every alert, severity-ranked, newest first
+- **Settings** — 5 themes (Matrix Green / Black Ops Red / Sunset Orange / Mono Dark / Light)
 
 ## Interaction
-
-- **Swipe carousel** — touch (GT911) or trackball to move left/right across apps
-- **QWERTY power layer** — type-to-search, single-key hotkeys, mesh text entry
-- **5 themes** — Matrix Green · Black Ops Red · Sunset Orange · Mono Dark · Light
-
-## App suite
-
-| App | Team | Radio | Notes |
-|---|---|---|---|
-| Mesh | Utility | LoRa | MeshCore UI + alert bus |
-| WiFi Sniff | Recon | Wi-Fi | channel/airtime analyzer, PCAP to SD |
-| Fox Hunt | Recon | LoRa | RSSI DF, Yagi + optional magnetometer |
-| Deauth Watch | Blue | Wi-Fi | deauth-flood detect **+ locate source** ¹ |
-| Rogue AP | Blue | Wi-Fi | baseline-aware evil-twin detection |
-| Mesh WIDS | Blue | (mesh) | **distributed WIDS, cross-locate over LoRa** ¹ |
-| BLE Stalk | Blue | BLE | persistent-follower / anti-stalk detection ¹ |
-| Settings | Utility | — | theme, region, radios, identity |
-
-¹ Novel tools — see ROADMAP.
-
-## Scope & ethics
-
-Defense- and analysis-oriented: recon + **detection**, the skills that matter for
-a SOC / blue-team role. It deliberately omits deauth, beacon/SSID spam, BLE spam,
-and credential-harvesting ("evil portal") modules.
+Swipe (touch) or roll the trackball to move through the carousel; QWERTY for in-app
+controls (e.g. number keys lock Deauth to a channel). Trackball click = back.
 
 ## Hardware
+- LilyGo T-Deck (ESP32-S3, 16 MB / 8 MB PSRAM)
+- 915 MHz antenna (sub-GHz sensing / jam watch); directional Yagi for Fox Hunt
+- Optional QMC5883L magnetometer (Grove I²C) for compass bearings in Fox Hunt
 
-- LilyGo T-Deck / T-Deck Plus (ESP32-S3FN16R8, 16 MB / 8 MB PSRAM)
-- Region-matched LoRa antenna (US: 902–928 MHz); directional **915 MHz Yagi** for fox hunt
-- Optional: **QMC5883L** magnetometer on the Grove I²C bus (compass bearings)
-
-## Build
-
+## Build / flash
 ```bash
 pio run -e tdeck -t upload
-pio device monitor            # 115200
 ```
+Or grab the CI-built `firmware-merged.bin` from the latest green **build-firmware**
+run (Actions → Artifacts) and flash at `0x0` with esptool-js.
 
-Set region in `platformio.ini` (`-DREGION_US915`).
+## Scope
+Recon + detection + defense only. No deauth/beacon/portal/spam attack modules —
+by design. Pair with your existing offensive tools for a full lab loop.
 
 ## Layout
-
 ```
 src/
-  main.cpp              board bring-up, app registry
-  config/pins.h         T-Deck pin map (verify vs LilyGo utilities.h)
-  ui/theme.*            5-palette theme system (NVS-persisted)
-  core/Display.*        LovyanGFX ST7789 + GT911 + off-screen canvas
-  core/Input.*          trackball + QWERTY -> unified event stream
-  core/Launcher.*       carousel shell, input routing, radio arbitration
-  core/DirectionFinder  shared RSSI DF (fox hunt + deauth-locate)
-  apps/App.*            app interface + placeholder renderer
-  apps/*.h              one module per tool
+  main.cpp            board bring-up, app registry
+  config/pins.h       T-Deck pin map
+  ui/theme.*          5-palette theme system
+  core/Display.*      LovyanGFX + off-screen canvas
+  core/Input.*        trackball + QWERTY -> events
+  core/Launcher.*     carousel shell, radio arbitration
+  core/WifiMonitor.*  promiscuous capture core
+  core/BleScan.*      NimBLE scan core
+  core/Lora.*         SX1262 (Fox Hunt RSSI + Jam Watch)
+  core/DirectionFinder.*  RSSI DF engine
+  core/Alerts.*       shared detection bus
+  apps/*              one module per tool
 ```
-
-See **[ROADMAP.md](ROADMAP.md)** for build order and status.

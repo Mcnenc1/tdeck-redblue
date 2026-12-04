@@ -33,6 +33,7 @@ const AP&  ap(int i);
 
 // Deauth/disassoc telemetry
 uint32_t   deauthTotal();                 // cumulative since begin()
+uint32_t   deauthOnChannel(uint8_t ch);   // cumulative per channel (1-13)
 float      deauthPerSec();                // rolling ~3s rate
 const uint8_t* lastDeauthSrc();           // 6 bytes, source of most recent
 
