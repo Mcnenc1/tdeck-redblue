@@ -124,23 +124,25 @@ void Launcher::drawCarousel() {
         canvas.drawRoundRect(left, top, w, h, theme::RADIUS,
                              focused ? teamColor(a->team()) : theme::rgb565(p.grid));
 
-        // icon
+        // icon (shown on every card)
         canvas.setTextColor(teamColor(a->team()));
         canvas.setTextSize(focused ? 4 : 2);
         canvas.setCursor(left + 12, top + 12);
         canvas.print(a->icon());
 
-        // name
-        canvas.setTextColor(theme::rgb565(p.text));
-        canvas.setTextSize(focused ? 2 : 1);
-        canvas.setCursor(left + 12, top + h - (focused ? 40 : 24));
-        canvas.print(a->name());
+        // Name + team label ONLY on the focused card. Neighbor cards are
+        // partly off-screen, and drawing their text at negative x mangles it.
+        if (focused) {
+            canvas.setTextColor(theme::rgb565(p.text));
+            canvas.setTextSize(2);
+            canvas.setCursor(left + 12, top + h - 40);
+            canvas.print(a->name());
 
-        // team tag
-        canvas.setTextColor(teamColor(a->team()));
-        canvas.setTextSize(1);
-        canvas.setCursor(left + 12, top + h - 16);
-        canvas.print(teamLabel(a->team()));
+            canvas.setTextColor(teamColor(a->team()));
+            canvas.setTextSize(1);
+            canvas.setCursor(left + 12, top + h - 16);
+            canvas.print(teamLabel(a->team()));
+        }
     }
 
     // page dots
