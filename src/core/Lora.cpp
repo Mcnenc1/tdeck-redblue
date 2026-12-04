@@ -1,5 +1,6 @@
 #include "core/Lora.h"
 #include "config/pins.h"
+#include "config/lora_cfg.h"
 #include <RadioLib.h>
 
 namespace Lora {
@@ -13,10 +14,18 @@ static float    s_lastPktRssi = -127;
 
 static void IRAM_ATTR onDio1() { s_rxFlag = true; }
 
-bool begin(float freqMHz) {
+bool begin(float /*freqMHz*/) {
     if (s_ok) { radio.startReceive(); return true; }
-    int st = radio.begin(freqMHz);          // default BW125/SF9/CR7
+    // Full MeshCore US/TN preset. Try with a TCXO (1.6 V, RadioLib default);
+    // if the board has no TCXO, retry on the crystal (tcxoVoltage = 0).
+    int st = radio.begin(LORA_FREQ, LORA_BW, LORA_SF, LORA_CR,
+                         RADIOLIB_SX126X_SYNC_WORD_PRIVATE, LORA_PWR, LORA_PREAMBLE, 1.6f);
+    if (st != RADIOLIB_ERR_NONE)
+        st = radio.begin(LORA_FREQ, LORA_BW, LORA_SF, LORA_CR,
+                         RADIOLIB_SX126X_SYNC_WORD_PRIVATE, LORA_PWR, LORA_PREAMBLE, 0.0f);
     if (st != RADIOLIB_ERR_NONE) { s_ok = false; return false; }
+
+    radio.setDio2AsRfSwitch(true);          // antenna TX/RX switch via DIO2
     radio.setDio1Action(onDio1);
     radio.startReceive();
     s_ok = true;
