@@ -317,13 +317,8 @@ public:
     IdentityStore store(fs, "/identity");
   #endif
     if (!store.load("_main", self_id, _prefs.node_name, sizeof(_prefs.node_name))) {  // legacy: node_name was from identity file
-      // Need way to get some entropy to seed RNG
-      Serial.println("Press ENTER to generate key:");
-      char c = 0;
-      while (c != '\n') {   // wait for ENTER to be pressed
-        if (Serial.available()) c = Serial.read();
-      }
-      ((StdRNG *)getRNG())->begin(millis());
+      // Headless auto-generate (no serial prompt): seed RNG from MCU entropy.
+      ((StdRNG *)getRNG())->begin((uint32_t)(micros() ^ esp_random()));
 
       self_id = mesh::LocalIdentity(getRNG());  // create new random identity
       int count = 0;
