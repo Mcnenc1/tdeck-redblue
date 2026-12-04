@@ -20,9 +20,13 @@ struct AP {
     uint32_t lastSeen;
 };
 
-void begin();          // promiscuous on, start channel hop
+void begin();          // promiscuous on, hopping enabled by default
 void stop();           // promiscuous off
-void tick();           // call each loop: advances channel hop
+void tick();           // call each loop: advances channel hop (if hopping)
+
+void setChannel(uint8_t ch);   // lock to one channel (stops hopping) — for Deauth Watch
+void setHop(bool on);          // resume/stop channel hopping
+bool hopping();
 
 int        apCount();
 const AP&  ap(int i);

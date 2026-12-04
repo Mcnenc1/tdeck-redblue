@@ -11,6 +11,7 @@ static volatile uint32_t s_deauth = 0;
 static uint8_t   s_lastDeauthSrc[6] = {0};
 static uint8_t   s_channel = 1;
 static bool      s_running = false;
+static bool      s_hop = true;
 
 // rolling deauth timestamps for a ~3s rate
 static uint32_t  s_dRing[64];
@@ -63,14 +64,27 @@ static void snifferCb(void* buf, wifi_promiscuous_pkt_type_t type) {
 
 void begin() {
     if (s_running) return;
-    s_apCount = 0; s_frames = 0; s_deauth = 0; s_dHead = 0;
+    s_apCount = 0; s_frames = 0; s_deauth = 0; s_dHead = 0; s_hop = true;
     WiFi.mode(WIFI_STA);
     WiFi.disconnect();
     esp_wifi_set_promiscuous(true);
+    // capture management frames (beacons + deauth/disassoc) and data — same as
+    // the known-good sniffers (Marauder / Ghost ESP) do.
+    wifi_promiscuous_filter_t filt = {};
+    filt.filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT | WIFI_PROMIS_FILTER_MASK_DATA;
+    esp_wifi_set_promiscuous_filter(&filt);
     esp_wifi_set_promiscuous_rx_cb(&snifferCb);
     esp_wifi_set_channel(s_channel, WIFI_SECOND_CHAN_NONE);
     s_running = true;
 }
+
+void setChannel(uint8_t ch) {
+    if (ch < 1) ch = 1; if (ch > 13) ch = 13;
+    s_channel = ch; s_hop = false;
+    if (s_running) esp_wifi_set_channel(s_channel, WIFI_SECOND_CHAN_NONE);
+}
+void setHop(bool on) { s_hop = on; }
+bool hopping() { return s_hop; }
 
 void stop() {
     if (!s_running) return;
@@ -80,7 +94,7 @@ void stop() {
 }
 
 void tick() {
-    if (!s_running) return;
+    if (!s_running || !s_hop) return;             // dwell when hopping disabled
     static uint32_t last = 0;
     if (millis() - last > 250) {                  // channel hop
         last = millis();

@@ -38,12 +38,15 @@ void DeauthDetectApp::draw(Canvas& cv) {
     const uint8_t* s = WifiMon::lastDeauthSrc();
     cv.setTextSize(1);
     cv.setTextColor(theme::rgb565(flood ? p.bg : p.textDim));
-    cv.setCursor(theme::PAD, theme::STATUSBAR_H + 108);
+    cv.setCursor(theme::PAD, theme::STATUSBAR_H + 100);
+    if (WifiMon::hopping()) cv.print("listening: ALL channels (hop)");
+    else                    cv.printf("listening: channel %d  (press 1-9/0)", WifiMon::currentChannel());
+    cv.setCursor(theme::PAD, theme::STATUSBAR_H + 114);
     cv.printf("total %lu   peak %.0f/s", (unsigned long)WifiMon::deauthTotal(), peak_);
-    cv.setCursor(theme::PAD, theme::STATUSBAR_H + 124);
+    cv.setCursor(theme::PAD, theme::STATUSBAR_H + 128);
     cv.printf("last src %02X:%02X:%02X:%02X:%02X:%02X", s[0],s[1],s[2],s[3],s[4],s[5]);
 
     cv.setTextColor(theme::rgb565(flood ? p.bg : p.accentDim));
     cv.setCursor(theme::PAD, display::H - 14);
-    cv.print("click = back");
+    cv.print("1-9/0 = channel   h = scan all   click = back");
 }
