@@ -67,8 +67,16 @@ void Launcher::tick() {
     wasTouch = touching;
 
     if (active_) {
-        if (e.key == 27 || e.key == '`') { home(); }   // esc / backtick -> back
-        else { active_->onEvent(e); active_->tick(); }
+        // Back to the carousel: trackball click, swipe-back, or esc/backtick.
+        if (e.click || e.key == 27 || e.key == '`' || swipe < 0) {
+            home();
+            drawCarousel();
+            drawStatusBar();
+            display::flush();
+            return;
+        }
+        active_->onEvent(e);
+        active_->tick();
         active_->draw(canvas);
         drawStatusBar();
         display::flush();

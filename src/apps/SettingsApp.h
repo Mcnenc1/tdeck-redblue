@@ -11,8 +11,9 @@ public:
     uint8_t     radios()const override { return (uint8_t)Radio::None; }
 
     void onEvent(const InputEvent& e) override {
-        // Click or Enter cycles to the next theme (live + saved).
-        if (e.click || e.key == '\r' || e.key == '\n') {
+        // Enter or Space cycles to the next theme (live + saved).
+        // (Trackball click is reserved globally for "back to carousel".)
+        if (e.key == '\r' || e.key == '\n' || e.key == ' ') {
             int n = ((int)theme::currentId() + 1) % (int)theme::Id::COUNT;
             theme::set((theme::Id)n);
         }

@@ -15,4 +15,8 @@ void App::draw(Canvas& cv) {
     cv.setTextSize(1);
     cv.setCursor(theme::PAD, theme::STATUSBAR_H + 56);
     cv.print("module stub - internals land in a later phase");
+
+    cv.setTextColor(theme::rgb565(p.accentDim));
+    cv.setCursor(theme::PAD, display::H - 16);
+    cv.print("click = back to menu");
 }

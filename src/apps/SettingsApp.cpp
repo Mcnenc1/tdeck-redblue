@@ -29,5 +29,5 @@ void SettingsApp::draw(Canvas& cv) {
     cv.setTextSize(1);
     cv.setTextColor(theme::rgb565(p.textDim));
     cv.setCursor(theme::PAD, y + s + 14);
-    cv.print("click / enter: next theme   |   esc: back");
+    cv.print("enter / space: next theme   |   click: back");
 }
