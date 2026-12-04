@@ -17,5 +17,6 @@ jobs:
           python-version: '3.12'
       - name: Install PlatformIO
         run: pip install platformio
-      - name: Build tdeck_rb
-        run: pio run -e tdeck_rb
+      - name: Build redblue (MeshCore engine + our UI)
+        working-directory: meshcore
+        run: pio run -e LilyGo_TDeck_redblue
