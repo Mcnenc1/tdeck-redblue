@@ -25,8 +25,8 @@ static void upsert(const char* addr, const char* name, int8_t rssi) {
     d.rssi = rssi; d.first = d.last = millis(); d.hits = 1; d.allow = false;
 }
 
-class ScanCB : public NimBLEAdvertisedDeviceCallbacks {
-    void onResult(NimBLEAdvertisedDevice* d) override {
+class ScanCB : public NimBLEScanCallbacks {        // NimBLE 2.x API
+    void onResult(const NimBLEAdvertisedDevice* d) override {
         upsert(d->getAddress().toString().c_str(),
                d->haveName() ? d->getName().c_str() : "",
                (int8_t)d->getRSSI());
@@ -38,13 +38,13 @@ void begin() {
     if (!s_inited) {
         NimBLEDevice::init("");
         s_scan = NimBLEDevice::getScan();
-        s_scan->setAdvertisedDeviceCallbacks(&s_cb, true);
+        s_scan->setScanCallbacks(&s_cb, false);
         s_scan->setActiveScan(true);
         s_scan->setInterval(100);
         s_scan->setWindow(99);
         s_inited = true;
     }
-    s_scan->start(0, nullptr, false);   // 0 == scan continuously
+    s_scan->start(0, false);            // 0 == scan continuously
 }
 
 void stop() { if (s_scan) s_scan->stop(); }
