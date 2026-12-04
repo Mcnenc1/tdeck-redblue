@@ -1,0 +1,38 @@
+#pragma once
+#include <Arduino.h>
+
+// ============================================================================
+//  WifiMonitor — shared 2.4 GHz promiscuous-capture core (esp_wifi). One owner
+//  at a time (the launcher guarantees only one WiFi app is active). Hops
+//  channels, maintains an AP table, and counts deauth/disassoc frames.
+//  Read by WifiSniff, Deauth Watch, and Rogue AP.
+// ============================================================================
+
+namespace WifiMon {
+
+constexpr int MAX_APS = 48;
+
+struct AP {
+    uint8_t  bssid[6];
+    char     ssid[33];
+    uint8_t  channel;
+    int8_t   rssi;
+    uint32_t lastSeen;
+};
+
+void begin();          // promiscuous on, start channel hop
+void stop();           // promiscuous off
+void tick();           // call each loop: advances channel hop
+
+int        apCount();
+const AP&  ap(int i);
+
+// Deauth/disassoc telemetry
+uint32_t   deauthTotal();                 // cumulative since begin()
+float      deauthPerSec();                // rolling ~3s rate
+const uint8_t* lastDeauthSrc();           // 6 bytes, source of most recent
+
+uint8_t    currentChannel();
+uint32_t   frameTotal();                  // all frames seen
+
+} // namespace WifiMon
