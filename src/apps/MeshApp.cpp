@@ -1,41 +1,17 @@
 #include "apps/MeshApp.h"
-#include "core/Alerts.h"
+#include "core/Lora.h"
 #include "ui/theme.h"
 #include <string.h>
+#include <stdlib.h>
 
-void MeshApp::pushMsg(const char* s) {
-    if (nMsgs_ < RING) { strncpy(msgs_[nMsgs_], s, 47); msgs_[nMsgs_][47]=0; nMsgs_++; }
-    else { for (int i=0;i<RING-1;++i) memcpy(msgs_[i], msgs_[i+1], 48);
-           strncpy(msgs_[RING-1], s, 47); msgs_[RING-1][47]=0; }
-}
-
-void MeshApp::tick() {
-    Lora::poll();
-
-    // inbound: new packet?
-    if (Lora::rxCount() != seenRx_) {
-        seenRx_ = Lora::rxCount();
-        const char* rx = Lora::lastRx();
-        if (!strncmp(rx, "WIDS:", 5)) {
-            Alerts::publish(1, "net:%s", rx + 5);   // remote detection -> bus (net: = don't rebroadcast)
-            char line[48]; snprintf(line, sizeof line, "[net] %s", rx + 5);
-            pushMsg(line);
-        } else {
-            char line[48]; snprintf(line, sizeof line, "< %s", rx);
-            pushMsg(line);
-        }
-    }
-
-    // outbound: broadcast new LOCAL alerts (skip ones that came from the net)
-    if (Alerts::count() > 0) {
-        const auto& a = Alerts::at(0);
-        if (a.t_ms > lastAlertMs_) {
-            lastAlertMs_ = a.t_ms;
-            if (strncmp(a.text, "net:", 4)) {
-                char out[56]; snprintf(out, sizeof out, "WIDS:%s", a.text);
-                Lora::send(out);
-            }
-        }
+void MeshApp::runCommand(const char* c) {
+    if (!strncmp(c, "/add ", 5) && c[5]) {
+        int i = MeshNet::addChannel(c + 5);
+        if (i >= 0) MeshNet::setActiveChannel(i);
+    } else if (!strncmp(c, "/ch ", 4)) {
+        MeshNet::setActiveChannel(atoi(c + 4));
+    } else if (!strcmp(c, "/rpt")) {
+        MeshNet::setRepeater(!MeshNet::repeater());
     }
 }
 
@@ -43,12 +19,11 @@ void MeshApp::onEvent(const InputEvent& e) {
     if (!e.key) return;
     if (e.key == '\r' || e.key == '\n') {
         if (clen_ > 0) {
-            char line[48]; snprintf(line, sizeof line, "> %s", compose_);
-            pushMsg(line);
-            Lora::send(compose_);
+            if (compose_[0] == '/') runCommand(compose_);
+            else MeshNet::sendText(compose_);
             compose_[0] = 0; clen_ = 0;
         }
-    } else if (e.key == 8 || e.key == 127) {        // backspace
+    } else if (e.key == 8 || e.key == 127) {
         if (clen_ > 0) compose_[--clen_] = 0;
     } else if (e.key >= 32 && e.key < 127 && clen_ < (int)sizeof(compose_) - 1) {
         compose_[clen_++] = e.key; compose_[clen_] = 0;
@@ -59,27 +34,37 @@ void MeshApp::draw(Canvas& cv) {
     const auto& p = theme::cur();
     cv.fillSprite(theme::rgb565(p.bg));
 
-    cv.setTextColor(theme::rgb565(p.accent));
+    // header: #channel  nodes  tx/rx
     cv.setTextSize(2);
-    cv.setCursor(theme::PAD, theme::STATUSBAR_H + 6);
-    cv.print("Mesh");
+    cv.setTextColor(theme::rgb565(p.accent));
+    cv.setCursor(theme::PAD, theme::STATUSBAR_H + 4);
+    cv.printf("#%s", MeshNet::channelName(MeshNet::activeChannel()));
 
     cv.setTextSize(1);
     cv.setTextColor(theme::rgb565(Lora::present() ? p.textDim : p.warn));
-    cv.setCursor(theme::PAD + 90, theme::STATUSBAR_H + 12);
-    cv.printf(Lora::present() ? "LoRa 915  rx %d" : "no radio", Lora::rxCount());
+    cv.setCursor(display::W - 150, theme::STATUSBAR_H + 10);
+    if (Lora::present())
+        cv.printf("nodes %d tx%lu rx%lu%s", MeshNet::nodeCount(),
+                  (unsigned long)MeshNet::txCount(), (unsigned long)MeshNet::rxValid(),
+                  MeshNet::repeater() ? " RPT" : "");
+    else cv.print("no radio");
 
-    int y = theme::STATUSBAR_H + 34;
-    for (int i = 0; i < nMsgs_; ++i) {
-        bool mine = msgs_[i][0] == '>';
-        cv.setTextColor(theme::rgb565(mine ? p.accent : p.text));
-        cv.setCursor(theme::PAD, y + i*18);
-        cv.print(msgs_[i]);
+    // messages for the active channel
+    int y = theme::STATUSBAR_H + 30, rowH = 16;
+    int maxRows = (display::H - y - 24) / rowH;
+    int n = MeshNet::msgCount();
+    int start = n > maxRows ? n - maxRows : 0;
+    for (int i = start; i < n; ++i) {
+        const auto& m = MeshNet::msg(i);
+        cv.setTextColor(theme::rgb565(m.mine ? p.accent : p.text));
+        cv.setCursor(theme::PAD, y + (i - start) * rowH);
+        if (m.mine) cv.printf("> %s", m.text);
+        else        cv.printf("%04X: %s", m.src, m.text);
     }
 
-    // compose line
+    // compose
     cv.drawFastHLine(0, display::H - 22, display::W, theme::rgb565(p.grid));
     cv.setTextColor(theme::rgb565(p.text));
     cv.setCursor(theme::PAD, display::H - 15);
-    cv.printf("> %s_", compose_);
+    cv.printf("%s_", compose_[0] ? compose_ : "/add name  /ch N  /rpt");
 }
