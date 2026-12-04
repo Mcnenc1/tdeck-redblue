@@ -28,6 +28,7 @@ void begin() {
     attachInterrupt(BOARD_TBALL_LEFT,  isrLeft,  FALLING);
     attachInterrupt(BOARD_TBALL_RIGHT, isrRight, FALLING);
     // Wire is begun in main (shared with display touch + keyboard).
+    Wire.setTimeOut(15);   // keep a missing keyboard from stalling the UI loop
 }
 
 InputEvent poll() {
@@ -43,10 +44,15 @@ InputEvent poll() {
     if (pressed && !wasDown) e.click = true;   // edge
     wasDown = pressed;
 
-    // Keyboard: one byte if the C3 has a key for us (0x00 == none)
-    if (Wire.requestFrom((int)BOARD_KEYBOARD_ADDR, 1) > 0) {
-        char c = Wire.read();
-        if (c) e.key = c;
+    // Keyboard: poll the C3 at most ~every 60 ms (avoids I2C-timeout spam/lag
+    // when the keyboard isn't ACKing).
+    static uint32_t lastKb = 0;
+    if (millis() - lastKb > 60) {
+        lastKb = millis();
+        if (Wire.requestFrom((int)BOARD_KEYBOARD_ADDR, 1) > 0) {
+            char c = Wire.read();
+            if (c) e.key = c;
+        }
     }
     return e;
 }

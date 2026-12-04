@@ -21,6 +21,12 @@
 #include "ui/theme.h"
 #include "core/Launcher.h"
 #include "apps/SettingsApp.h"
+#include "apps/MeshStatusApp.h"
+
+// live mesh telemetry surfaced to our UI (defined here, read by MeshStatusApp)
+volatile uint32_t g_mesh_nodes = 0;   // distinct contacts/nodes heard
+volatile uint32_t g_mesh_msgs  = 0;   // messages received
+char              g_mesh_id[9] = "--------";
 
 /* ---------------------------------- CONFIGURATION ------------------------------------- */
 
@@ -211,6 +217,7 @@ protected:
   void onDiscoveredContact(ContactInfo& contact, bool is_new, uint8_t path_len, const uint8_t* path) override {
     // TODO: if not in favs,  prompt to add as fav(?)
 
+    if (is_new) g_mesh_nodes++;
     Serial.printf("ADVERT from -> %s\n", contact.name);
     Serial.printf("  type: %s\n", getTypeName(contact.type));
     Serial.print("   public key: "); mesh::Utils::printHex(Serial, contact.id.pub_key, PUB_KEY_SIZE); Serial.println();
@@ -238,6 +245,7 @@ protected:
   }
 
   void onMessageRecv(const ContactInfo& from, mesh::Packet* pkt, uint32_t sender_timestamp, const char *text) override {
+    g_mesh_msgs++;
     Serial.printf("(%s) MSG -> from %s\n", pkt->isRouteDirect() ? "DIRECT" : "FLOOD", from.name);
     Serial.printf("   %s\n", text);
 
@@ -256,6 +264,7 @@ protected:
   }
 
   void onChannelMessageRecv(const mesh::GroupChannel& channel, mesh::Packet* pkt, uint32_t timestamp, const char *text) override {
+    g_mesh_msgs++;
     if (pkt->isRouteDirect()) {
       Serial.printf("PUBLIC CHANNEL MSG -> (Direct!)\n");
     } else {
@@ -327,6 +336,9 @@ public:
       }
       store.save("_main", self_id);
     }
+
+    snprintf(g_mesh_id, sizeof(g_mesh_id), "%02X%02X%02X%02X",
+             self_id.pub_key[0], self_id.pub_key[1], self_id.pub_key[2], self_id.pub_key[3]);
 
     // load persisted prefs
     if (_fs->exists("/node_prefs")) {
@@ -565,8 +577,9 @@ SimpleMeshTables tables;
 MyMesh the_mesh(radio_driver, fast_rng, rtc_clock, tables);
 
 // our UI
-static Launcher    rb_launcher;
-static SettingsApp rb_settings;
+static Launcher      rb_launcher;
+static MeshStatusApp rb_meshstatus;
+static SettingsApp   rb_settings;
 
 void halt() {
   while (1) ;
@@ -612,6 +625,7 @@ void setup() {
   Wire.begin(BOARD_I2C_SDA, BOARD_I2C_SCL);
   theme::loadSaved();
   rb_launcher.begin();
+  rb_launcher.registerApp(&rb_meshstatus);
   rb_launcher.registerApp(&rb_settings);
 }
 
