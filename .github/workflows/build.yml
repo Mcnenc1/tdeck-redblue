@@ -1,0 +1,29 @@
+name: build-firmware
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      - name: Build
+        run: pio run -e tdeck
+
+      - name: Collect binaries
+        run: |
+          mkdir -p out
+          cp .pio/build/tdeck/firmware.bin   out/
+          cp .pio/build/tdeck/bootloader.bin out/
+          cp .pio/build/tdeck/partitions.bin out/
