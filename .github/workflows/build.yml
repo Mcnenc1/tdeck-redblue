@@ -1,5 +1,9 @@
 name: build-firmware
 
+# Builds the T-Deck firmware in the cloud on every push and publishes the
+# flashable binaries as a downloadable artifact. No local toolchain needed:
+# grab the artifact, then flash it with a web flasher (esptool-js) over USB-C.
+
 on:
   push:
     branches: [ main, master ]
@@ -27,3 +31,19 @@ jobs:
           cp .pio/build/tdeck/firmware.bin   out/
           cp .pio/build/tdeck/bootloader.bin out/
           cp .pio/build/tdeck/partitions.bin out/
+          # boot_app0 ships inside the framework; find and copy it
+          find ~/.platformio -name boot_app0.bin -print -quit | xargs -I{} cp {} out/
+
+      - name: Merge into one flashable image (offset 0x0)
+        run: |
+          pip install esptool
+          python -m esptool --chip esp32s3 merge_bin -o out/firmware-merged.bin \
+            0x0    out/bootloader.bin \
+            0x8000 out/partitions.bin \
+            0xe000 out/boot_app0.bin \
+            0x10000 out/firmware.bin
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tdeck-firmware
+          path: out/
