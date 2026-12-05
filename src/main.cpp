@@ -11,6 +11,7 @@
 
 #include "apps/WifiSniffApp.h"
 #include "apps/DeauthDetectApp.h"
+#include "apps/PcapApp.h"
 #include "apps/RogueApApp.h"
 #include "apps/BleStalkApp.h"
 #include "apps/JammingApp.h"
@@ -23,6 +24,7 @@ Launcher launcher;
 // App instances (static so they live for the program's lifetime)
 static WifiSniffApp    appWifi;
 static DeauthDetectApp appDeauth;
+static PcapApp         appPcap;     // forensic capture to SD (Wireshark)
 static RogueApApp      appRogue;
 static BleStalkApp     appBle;
 static JammingApp      appJam;
@@ -50,6 +52,7 @@ void setup() {
     // Carousel order, left -> right: detect -> hunt -> dashboard -> settings
     launcher.registerApp(&appWifi);
     launcher.registerApp(&appDeauth);
+    launcher.registerApp(&appPcap);
     launcher.registerApp(&appRogue);
     launcher.registerApp(&appBle);
     launcher.registerApp(&appJam);

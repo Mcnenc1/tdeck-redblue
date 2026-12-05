@@ -12,7 +12,8 @@ the source** — all on a pocketable device with a fast, themeable UI.
 
 **Detection (WIDS)**
 - **WiFi Sniff** — promiscuous channel-hopping scan: live AP list (SSID / channel / RSSI), frame counters
-- **Deauth Watch** — deauth/disassoc flood detection with a **per-channel readout** (no pre-tuning: the attacked channel lights up), lock-to-channel live rate, source MAC
+- **Attack Watch** — deauth/disassoc flood detection that **scans all channels automatically** (~120 ms/channel, ~1.5 s full sweep) and calls out the attacked channel + source MAC; lock-to-channel live rate for pinning one attacker
+- **PCAP Capture** — dump live 802.11 traffic to the SD card as a **Wireshark-compatible `.pcap`** with radiotap (channel + RSSI per frame); lock-free ring fills from the WiFi task, drains to SD on the main loop; scan-all or single-channel
 - **Rogue AP** — baseline-aware evil-twin detection (known SSID from an unknown BSSID)
 - **BLE Stalk** — persistent-follower / BLE-spam detection with allowlisting
 
@@ -28,7 +29,7 @@ the source** — all on a pocketable device with a fast, themeable UI.
 
 ## Interaction
 Swipe (touch) or roll the trackball to move through the carousel; QWERTY for in-app
-controls (e.g. number keys lock Deauth to a channel). Trackball click = back.
+controls (e.g. number keys lock Attack Watch / PCAP to a channel, `h` = scan all). Trackball click = back.
 
 ## Hardware
 - LilyGo T-Deck (ESP32-S3, 16 MB / 8 MB PSRAM)

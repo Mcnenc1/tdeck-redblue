@@ -24,6 +24,8 @@ static constexpr uint32_t RECENT_WIN = 2500;       // ms per bucket
 static volatile uint32_t s_chCur[14]  = {0};       // current window
 static volatile uint32_t s_chPrev[14] = {0};       // previous window
 
+static RawTap    s_rawTap = nullptr;
+
 static void addr_cpy(uint8_t* d, const uint8_t* s) { for (int i=0;i<6;i++) d[i]=s[i]; }
 static bool addr_eq(const uint8_t* a, const uint8_t* b){ for(int i=0;i<6;i++) if(a[i]!=b[i]) return false; return true; }
 
@@ -48,6 +50,9 @@ static void snifferCb(void* buf, wifi_promiscuous_pkt_type_t type) {
     const uint8_t* d = p->payload;
     int8_t rssi = p->rx_ctrl.rssi;
     s_frames++;
+
+    // Hand the raw frame (all types) to any tap (PCAP) before we filter below.
+    if (s_rawTap) s_rawTap(d, (uint16_t)p->rx_ctrl.sig_len, rssi, s_channel);
 
     uint8_t ftype   = (d[0] >> 2) & 0x3;
     uint8_t subtype = (d[0] >> 4) & 0xF;
@@ -74,6 +79,7 @@ static void snifferCb(void* buf, wifi_promiscuous_pkt_type_t type) {
 void begin() {
     if (s_running) return;
     s_apCount = 0; s_frames = 0; s_deauth = 0; s_dHead = 0; s_hop = true;
+    s_rawTap = nullptr;    // no stale PCAP tap carried across apps
     for (int i = 0; i < 14; ++i) { s_deauthByCh[i] = 0; s_chCur[i] = 0; s_chPrev[i] = 0; }
     WiFi.mode(WIFI_STA);
     WiFi.disconnect();
@@ -95,6 +101,7 @@ void setChannel(uint8_t ch) {
 }
 void setHop(bool on) { s_hop = on; }
 bool hopping() { return s_hop; }
+void setRawTap(RawTap fn) { s_rawTap = fn; }
 
 void stop() {
     if (!s_running) return;

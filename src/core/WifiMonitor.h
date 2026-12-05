@@ -28,6 +28,11 @@ void setChannel(uint8_t ch);   // lock to one channel (stops hopping) — for De
 void setHop(bool on);          // resume/stop channel hopping
 bool hopping();
 
+// Raw-frame tap for PCAP logging. Runs in the WiFi task — keep it fast and
+// non-blocking (copy and return). nullptr detaches.
+typedef void (*RawTap)(const uint8_t* data, uint16_t len, int8_t rssi, uint8_t channel);
+void setRawTap(RawTap fn);
+
 int        apCount();
 const AP&  ap(int i);
 
