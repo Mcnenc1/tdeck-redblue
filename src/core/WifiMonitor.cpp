@@ -19,6 +19,11 @@ static volatile uint8_t s_dHead = 0;
 static volatile uint32_t s_deauthByCh[14] = {0};   // per-channel cumulative
 static volatile uint32_t s_mgmtSub[16] = {0};      // mgmt subtype histogram (debug)
 
+// rolling ~recent per-channel deauth counts (two-bucket window ~RECENT_WIN each)
+static constexpr uint32_t RECENT_WIN = 2500;       // ms per bucket
+static volatile uint32_t s_chCur[14]  = {0};       // current window
+static volatile uint32_t s_chPrev[14] = {0};       // previous window
+
 static void addr_cpy(uint8_t* d, const uint8_t* s) { for (int i=0;i<6;i++) d[i]=s[i]; }
 static bool addr_eq(const uint8_t* a, const uint8_t* b){ for(int i=0;i<6;i++) if(a[i]!=b[i]) return false; return true; }
 
@@ -59,7 +64,7 @@ static void snifferCb(void* buf, wifi_promiscuous_pkt_type_t type) {
         upsertAP(bssid, ssid, rssi);
     } else if (subtype == 12 || subtype == 10) {  // deauth / disassoc
         s_deauth++;
-        if (s_channel <= 13) s_deauthByCh[s_channel]++;
+        if (s_channel <= 13) { s_deauthByCh[s_channel]++; s_chCur[s_channel]++; }
         addr_cpy(s_lastDeauthSrc, src);
         s_dRing[s_dHead] = millis();
         s_dHead = (s_dHead + 1) & 63;
@@ -69,7 +74,7 @@ static void snifferCb(void* buf, wifi_promiscuous_pkt_type_t type) {
 void begin() {
     if (s_running) return;
     s_apCount = 0; s_frames = 0; s_deauth = 0; s_dHead = 0; s_hop = true;
-    for (int i = 0; i < 14; ++i) s_deauthByCh[i] = 0;
+    for (int i = 0; i < 14; ++i) { s_deauthByCh[i] = 0; s_chCur[i] = 0; s_chPrev[i] = 0; }
     WiFi.mode(WIFI_STA);
     WiFi.disconnect();
     esp_wifi_set_promiscuous(true);
@@ -101,18 +106,26 @@ void stop() {
 void tick() {
     if (!s_running) return;
 
+    // roll the recent-deauth window (prev <- cur, cur <- 0)
+    static uint32_t lastRoll = 0;
+    if (millis() - lastRoll > RECENT_WIN) {
+        lastRoll = millis();
+        for (int i = 0; i < 14; ++i) { s_chPrev[i] = s_chCur[i]; s_chCur[i] = 0; }
+    }
+
     static uint32_t lastDbg = 0;                   // serial frame-type histogram
     if (millis() - lastDbg > 2000) {
         lastDbg = millis();
-        Serial.printf("[WifiMon] ch=%d frames=%lu beacon=%lu probe=%lu DEAUTH=%lu disassoc=%lu\n",
+        Serial.printf("[WifiMon] ch=%d frames=%lu beacon=%lu probe=%lu DEAUTH=%lu disassoc=%lu hot=ch%d\n",
                       s_channel, (unsigned long)s_frames,
                       (unsigned long)s_mgmtSub[8], (unsigned long)s_mgmtSub[5],
-                      (unsigned long)s_mgmtSub[12], (unsigned long)s_mgmtSub[10]);
+                      (unsigned long)s_mgmtSub[12], (unsigned long)s_mgmtSub[10],
+                      hotChannel());
     }
 
     if (!s_hop) return;                            // dwell when hopping disabled
     static uint32_t last = 0;
-    if (millis() - last > 350) {                   // channel hop
+    if (millis() - last > 120) {                   // fast channel sweep (~1.5s full pass)
         last = millis();
         s_channel++; if (s_channel > 13) s_channel = 1;
         esp_wifi_set_channel(s_channel, WIFI_SECOND_CHAN_NONE);
@@ -123,6 +136,21 @@ int        apCount() { return s_apCount; }
 const AP&  ap(int i) { return s_aps[i]; }
 uint32_t   deauthTotal() { return s_deauth; }
 uint32_t   deauthOnChannel(uint8_t ch) { return (ch <= 13) ? s_deauthByCh[ch] : 0; }
+uint32_t   deauthRecent(uint8_t ch) { return (ch <= 13) ? (s_chCur[ch] + s_chPrev[ch]) : 0; }
+
+uint8_t hotChannel() {
+    uint8_t best = 0; uint32_t bestN = 0;
+    for (uint8_t ch = 1; ch <= 13; ++ch) {
+        uint32_t n = s_chCur[ch] + s_chPrev[ch];
+        if (n > bestN) { bestN = n; best = ch; }
+    }
+    return best;  // 0 = no recent deauth activity
+}
+float hotRate() {
+    uint8_t ch = hotChannel();
+    if (!ch) return 0.0f;
+    return (s_chCur[ch] + s_chPrev[ch]) / (RECENT_WIN * 2.0f / 1000.0f);
+}
 const uint8_t* lastDeauthSrc() { return s_lastDeauthSrc; }
 uint8_t    currentChannel() { return s_channel; }
 uint32_t   frameTotal() { return s_frames; }

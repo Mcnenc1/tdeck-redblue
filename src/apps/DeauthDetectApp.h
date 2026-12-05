@@ -7,24 +7,29 @@
 // engine; on 2.4 GHz that's gradient-only — see DirectionFinder notes.)
 class DeauthDetectApp : public App {
 public:
-    const char* name()  const override { return "Deauth Watch"; }
+    const char* name()  const override { return "Attack Watch"; }
     const char* icon()  const override { return "!"; }
     Team        team()  const override { return Team::Blue; }
     uint8_t     radios()const override { return (uint8_t)Radio::WiFi; }
 
-    void onEnter() override { WifiMon::begin(); WifiMon::setChannel(lockCh_); }  // lock ch11 by default
+    // Scan ALL channels by default — finds the attack wherever it is.
+    void onEnter() override { WifiMon::begin(); WifiMon::setHop(true); peak_ = 0; }
     void onExit()  override { WifiMon::stop(); }
     void tick()    override;
     void onEvent(const InputEvent& e) override {
-        if (e.key >= '1' && e.key <= '9') { lockCh_ = e.key - '0'; WifiMon::setChannel(lockCh_); }
-        else if (e.key == '0')            { lockCh_ = 10;          WifiMon::setChannel(lockCh_); }
-        else if (e.key == 'h' || e.key == 'H') WifiMon::setHop(true);            // scan all
-        else if (e.dy < 0) { if (lockCh_ < 13) lockCh_++; WifiMon::setChannel(lockCh_); }  // trackball up
-        else if (e.dy > 0) { if (lockCh_ > 1)  lockCh_--; WifiMon::setChannel(lockCh_); }  // trackball down
+        // Optional: lock onto one channel to pin a single attacker (for fox-hunt/DF).
+        if (e.key >= '1' && e.key <= '9') { WifiMon::setChannel(e.key - '0'); peak_ = 0; }
+        else if (e.key == '0')            { WifiMon::setChannel(10);          peak_ = 0; }
+        else if (e.key == 'h' || e.key == 'H') { WifiMon::setHop(true); peak_ = 0; }   // back to scan-all
+        else if (e.dy != 0 && !WifiMon::hopping()) {        // trackball nudges locked channel
+            uint8_t ch = WifiMon::currentChannel();
+            if (e.dy < 0 && ch < 13) ch++;
+            if (e.dy > 0 && ch > 1)  ch--;
+            WifiMon::setChannel(ch); peak_ = 0;
+        }
     }
     void draw(Canvas& cv) override;
 private:
     uint32_t lastAlert_ = 0;
     float    peak_ = 0;
-    uint8_t  lockCh_ = 11;     // default dwell channel (roll trackball to change, reaches 11-13)
 };
