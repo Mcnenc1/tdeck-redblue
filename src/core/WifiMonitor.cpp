@@ -17,6 +17,7 @@ static bool      s_hop = true;
 static uint32_t  s_dRing[64];
 static volatile uint8_t s_dHead = 0;
 static volatile uint32_t s_deauthByCh[14] = {0};   // per-channel cumulative
+static volatile uint32_t s_mgmtSub[16] = {0};      // mgmt subtype histogram (debug)
 
 static void addr_cpy(uint8_t* d, const uint8_t* s) { for (int i=0;i<6;i++) d[i]=s[i]; }
 static bool addr_eq(const uint8_t* a, const uint8_t* b){ for(int i=0;i<6;i++) if(a[i]!=b[i]) return false; return true; }
@@ -46,6 +47,7 @@ static void snifferCb(void* buf, wifi_promiscuous_pkt_type_t type) {
     uint8_t ftype   = (d[0] >> 2) & 0x3;
     uint8_t subtype = (d[0] >> 4) & 0xF;
     if (ftype != 0) return;                       // management only
+    s_mgmtSub[subtype]++;                          // histogram (debug)
 
     const uint8_t* src   = d + 10;                // addr2
     const uint8_t* bssid = d + 16;                // addr3
@@ -97,9 +99,20 @@ void stop() {
 }
 
 void tick() {
-    if (!s_running || !s_hop) return;             // dwell when hopping disabled
+    if (!s_running) return;
+
+    static uint32_t lastDbg = 0;                   // serial frame-type histogram
+    if (millis() - lastDbg > 2000) {
+        lastDbg = millis();
+        Serial.printf("[WifiMon] ch=%d frames=%lu beacon=%lu probe=%lu DEAUTH=%lu disassoc=%lu\n",
+                      s_channel, (unsigned long)s_frames,
+                      (unsigned long)s_mgmtSub[8], (unsigned long)s_mgmtSub[5],
+                      (unsigned long)s_mgmtSub[12], (unsigned long)s_mgmtSub[10]);
+    }
+
+    if (!s_hop) return;                            // dwell when hopping disabled
     static uint32_t last = 0;
-    if (millis() - last > 250) {                  // channel hop
+    if (millis() - last > 350) {                   // channel hop
         last = millis();
         s_channel++; if (s_channel > 13) s_channel = 1;
         esp_wifi_set_channel(s_channel, WIFI_SECOND_CHAN_NONE);
