@@ -31,7 +31,8 @@ void DeauthDetectApp::draw(Canvas& cv) {
     cv.setTextSize(1);
     cv.setTextColor(theme::rgb565(p.textDim));
     cv.setCursor(theme::PAD, theme::STATUSBAR_H + 26);
-    cv.printf("total deauths: %lu", (unsigned long)total);
+    cv.printf("deauths:%lu  frames:%lu  APs:%d",
+              (unsigned long)total, (unsigned long)WifiMon::frameTotal(), WifiMon::apCount());
 
     if (hopping) {
         // per-channel bars across 1-13 (shows where the attack is, no tuning)
